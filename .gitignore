@@ -1,0 +1,26 @@
+# venv / build
+.venv/
+build/
+dist/
+*.egg-info/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# secrets — NEVER commit
+.env
+*.key
+**/secrets.yaml
+
+# Pipeline outputs.
+# We keep `data/exports/ssdp_v1/` (sample for reviewers), plus the small
+# manifests in `data/prompts/` and `data/quality/` (they're load-bearing
+# evidence that the critic + judge agents actually ran).
+# Raw WAVs are duplicated under data/exports/ssdp_v1/wavs — keep that, drop these.
+data/audio/
+data/jobs.sqlite
+
+# IDE
+.vscode/
+.idea/
+*.swp

@@ -1,0 +1,79 @@
+# SSDP — Synthetic Speech Data Pipeline
+# All knobs externalized. Override per run with --config or env: SSDP_CONFIG.
+
+run:
+  name: "ssdp_v1"
+  data_dir: "data"
+  seed: 42
+
+llm:
+  provider: "gemini"          # one of: gemini | ollama
+  model: "gemini-2.5-flash-lite"   # free-tier active for this account; native JSON schema
+  base_url: "http://localhost:11434"  # only used by ollama provider
+  temperature: 0.7
+  num_ctx: 8192               # only used by ollama provider
+  request_timeout_s: 180
+  # Alternative local fallback (for offline dev): set provider=ollama, model=qwen2.5:14b-instruct
+
+prompts:
+  target_count: 300           # candidates before filtering
+  final_target: 200           # after dialect critic + dedupe (spec says "few dozen is fine")
+  batch_size: 20              # per generator call
+  max_chars_per_prompt: 220   # keep TTS clips short
+  min_chars_per_prompt: 12
+  categories:
+    - { name: "daily_casual",      target: 40, description: "Daily-life Egyptian Arabic conversations" }
+    - { name: "customer_service",  target: 30, description: "Customer support, ordering, complaints" }
+    - { name: "numerals_dates",    target: 25, description: "Phone numbers, prices, dates, times — hard for TTS" }
+    - { name: "names_places",      target: 25, description: "Egyptian names, neighborhoods, landmarks" }
+    - { name: "code_switched",     target: 30, description: "EN/FR loanwords mid-sentence (computer terms, brands)" }
+    - { name: "questions",         target: 25, description: "Egyptian-style questions — إيه، إزاي، فين" }
+    - { name: "imperatives",       target: 15, description: "Commands, directions, instructions" }
+    - { name: "news_style",        target: 10, description: "Brief news-headline style — tests MSA bleed-in" }
+
+dialect_critic:
+  reject_threshold: 0.35      # rejection rate below this is suspicious (too lenient)
+  must_have_egyptian_markers: true
+  forbidden_msa_patterns:
+    - "ليس"         # MSA negation, not Egyptian
+    - "أيضاً"  # MSA "also", Egyptian uses كمان
+    - "لماذا"  # MSA "why", Egyptian uses ليه
+
+tts:
+  provider: "azure"
+  voices:
+    - { id: "ar-EG-SalmaNeural",  gender: "F", weight: 0.5 }
+    - { id: "ar-EG-ShakirNeural", gender: "M", weight: 0.5 }
+  sample_rate: 16000           # STT-friendly
+  output_format: "wav"
+  prosody:
+    rate_jitter: [0.92, 1.08]   # slight tempo variation per sample
+    pitch_jitter_st: [-1.0, 1.0]
+  region: "westeurope"
+  # api_key loaded from env: AZURE_SPEECH_KEY
+
+quality:
+  whisper_model: "large-v3"
+  whisper_lang: "ar"
+  audio_checks:
+    min_duration_s: 0.5
+    max_duration_s: 25.0
+    min_rms: 0.005
+    max_silence_ratio: 0.65
+
+jobs:
+  queue_db: "data/jobs.sqlite"
+  max_concurrency: 4
+  retry:
+    max_attempts: 3
+    backoff_initial_s: 2.0
+    backoff_max_s: 30.0
+
+review:
+  port: 8501
+  show_agent_verdict: true
+
+export:
+  formats: ["hf_datasets", "ljspeech", "jsonl"]
+  audio_subdir: "wavs"
+  manifest_filename: "metadata.csv"
